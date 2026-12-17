@@ -11,9 +11,12 @@ function effectiveTheme() {
 
 function syncThemeControls() {
   const dark = effectiveTheme() === 'dark';
-  themeToggle.setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
-  themeToggle.setAttribute('title', `Switch to ${dark ? 'light' : 'dark'} theme`);
-  themeColor.setAttribute('content', dark ? '#141d1b' : '#f7f8f4');
+  themeToggle.dataset.dark = String(dark);
+  const title = root.lang === 'ko' ? (dark ? '밝은 테마로 전환' : '어두운 테마로 전환')
+    : `Switch to ${dark ? 'light' : 'dark'} theme`;
+  themeToggle.setAttribute('aria-label', title);
+  themeToggle.title = title;
+  themeColor.setAttribute('content', dark ? '#101526' : '#fcfcf9');
 }
 
 themeToggle.hidden = false;
@@ -27,7 +30,7 @@ themeToggle.addEventListener('click', () => {
 
 const menuToggle = document.getElementById('menu-toggle');
 const navigation = document.getElementById('navigation');
-const mobileLayout = window.matchMedia('(max-width: 760px)');
+const mobileLayout = window.matchMedia('(max-width: 800px)');
 
 function setMenu(open) {
   menuToggle.setAttribute('aria-expanded', String(open));
@@ -60,7 +63,7 @@ document.addEventListener('keydown', event => {
   }
 });
 document.addEventListener('click', event => {
-  if (!event.target.closest('.header-inner')) setMenu(false);
+  if (!navigation.contains(event.target) && !menuToggle.contains(event.target)) setMenu(false);
 });
 mobileLayout.addEventListener('change', () => {
   if (!mobileLayout.matches && document.activeElement === menuToggle) navigation.querySelector('a').focus();
@@ -92,3 +95,71 @@ window.addEventListener('scroll', () => {
 window.addEventListener('resize', updateActiveSection);
 updateActiveSection();
 document.getElementById('year').textContent = new Date().getFullYear();
+
+// Keep each translation next to the corresponding English copy.
+const language = document.getElementById('language');
+const translations = [...document.querySelectorAll('[data-ko]')];
+for (const node of translations) node.dataset.en = node.textContent;
+
+function applyLanguage(lang) {
+  root.lang = lang;
+  for (const node of translations) node.textContent = node.dataset[lang];
+  for (const node of document.querySelectorAll('[data-copy]')) node.hidden = node.dataset.copy !== lang;
+  language.lang = lang === 'ko' ? 'en' : 'ko';
+  language.textContent = lang === 'ko' ? 'EN' : '한국어';
+  navigation.setAttribute('aria-label', lang === 'ko' ? '주 메뉴' : 'Main navigation');
+  document.getElementById('demo').setAttribute('aria-label', lang === 'ko' ? '타이머 화면' : 'Timer layout');
+  syncThemeControls();
+  updateActiveSection();
+}
+
+language.hidden = false;
+let preferredLanguage = 'en';
+try {
+  if (localStorage.getItem('portfolio-lang') === 'ko') preferredLanguage = 'ko';
+} catch { /* The page is usable without storage. */ }
+applyLanguage(preferredLanguage);
+language.addEventListener('click', () => {
+  applyLanguage(root.lang === 'ko' ? 'en' : 'ko');
+  try { localStorage.setItem('portfolio-lang', root.lang); } catch { /* Skip persistence. */ }
+});
+
+// This is an illustration of an edit. It does not call the generation service.
+const example = document.getElementById('example');
+const demo = document.getElementById('demo');
+const layout = document.getElementById('layout');
+const before = { en: layout.dataset.en, ko: layout.dataset.ko };
+const after = { en: 'The start button is now at the bottom of the screen.', ko: '시작 버튼이 화면 맨 아래로 이동했습니다.' };
+demo.hidden = false;
+const states = [...demo.querySelectorAll('button')];
+states.forEach((button, index) => {
+  button.addEventListener('click', () => {
+    example.classList.toggle('is-after', index === 1);
+    for (const item of states) item.setAttribute('aria-pressed', String(item === button));
+    Object.assign(layout.dataset, index === 1 ? after : before);
+    layout.textContent = layout.dataset[root.lang];
+  });
+});
+
+// Preserve direct links to the older system overview.
+const details = document.getElementById('vibefactory-details');
+const explain = document.getElementById('explain');
+explain.hidden = false;
+const detailsHash = '#' + details.id;
+explain.setAttribute('aria-controls', details.id);
+function showDetails(open) {
+  details.hidden = !open;
+  explain.setAttribute('aria-expanded', String(open));
+  explain.querySelector('.expand').textContent = open ? '−' : '+';
+}
+showDetails(location.hash === detailsHash);
+explain.addEventListener('click', () => {
+  showDetails(details.hidden);
+  if (details.hidden && location.hash === detailsHash) history.replaceState(null, '', '#vibefactory');
+});
+window.addEventListener('hashchange', () => {
+  if (location.hash === detailsHash) {
+    showDetails(true);
+    details.scrollIntoView();
+  }
+});
